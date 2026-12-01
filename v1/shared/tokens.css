@@ -1,0 +1,38 @@
+/* Shared base for every mockup. Colours, fonts and radii live in theme.js. */
+body { -webkit-font-smoothing: antialiased; }
+[x-cloak] { display: none !important; }
+
+/* Design notes (shared/notes.js): commentary about the mockup, never product */
+.acc-note { color: var(--acc-note-ink); border-left: 2px dashed var(--acc-note); padding-left: 8px; }
+.acc-note::before { content: '◇ '; color: var(--acc-note); }
+.acc-note-inline { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--acc-note); color: var(--acc-note-ink); border-radius: 9999px; padding: 0 8px; font-size: 12px; line-height: 20px; white-space: nowrap; }
+.acc-notes-off .acc-note, .acc-notes-off .acc-note-inline { display: none !important; }
+.acc-note-ref { color: var(--acc-note-ink); }
+.acc-notes-off .acc-note-ref { display: none; }
+.acc-term { text-decoration: underline dotted; text-decoration-color: var(--acc-note); text-decoration-thickness: 2px; text-underline-offset: 3px; cursor: help; }
+.acc-notes-off .acc-term { text-decoration: none; cursor: inherit; }
+.acc-note-chip { display: inline-flex; align-items: center; border: 1px dashed var(--acc-note); color: var(--acc-note-ink); border-radius: 9999px; padding: 0 7px; font: 500 11px/18px Poppins, sans-serif; text-transform: none; letter-spacing: 0; white-space: nowrap; cursor: help; vertical-align: middle; }
+.acc-notes-off .acc-note-chip { display: none !important; }
+.acc-term-card { display: none; position: fixed; z-index: 70; width: 270px; padding: 8px 10px; border-radius: 10px; background: #111827; color: #f9fafb; font: 400 12px/1.45 Poppins, sans-serif; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+
+/* A design note beside a message: just the violet mark, explained on hover */
+.acc-note-mark { color: var(--acc-note); font: 500 13px/1 Poppins, sans-serif; cursor: help; padding: 2px; opacity: .75; }
+.acc-note-mark:hover { opacity: 1; }
+.acc-notes-off .acc-note-mark { display: none !important; }
+
+/* Movement: a message arriving, the agent typing, a screen opening, a notification dropping in */
+@keyframes acc-pop { from { opacity: 0; transform: translateY(6px); } }
+@keyframes acc-late { from { opacity: 0; transform: translateY(6px); } }
+@keyframes acc-dots-out { to { opacity: 0; visibility: hidden; } }
+@keyframes acc-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-3px); opacity: 1; } }
+@keyframes acc-screen { from { transform: translateX(14px); } }
+@keyframes acc-drop { from { opacity: 0; transform: translateY(-120%); } }
+.acc-pop { animation: acc-pop .2s ease-out; }
+.acc-late { animation: acc-late .25s ease-out .7s backwards; }
+.acc-dots { animation: acc-dots-out .15s linear .65s forwards; }
+.acc-dots i { width: 6px; height: 6px; border-radius: 9999px; background: #94a3b8; animation: acc-bounce 1s infinite; }
+.acc-dots i:nth-child(2) { animation-delay: .15s; }
+.acc-dots i:nth-child(3) { animation-delay: .3s; }
+.acc-screen { animation: acc-screen .2s ease-out; }
+.acc-drop { animation: acc-drop .35s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .acc-pop, .acc-late, .acc-dots, .acc-dots i, .acc-screen, .acc-drop { animation: none; } .acc-dots { display: none; } }

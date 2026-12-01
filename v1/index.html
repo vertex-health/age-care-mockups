@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aged Care Compliance mockups, v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="shared/theme.js"></script>
+  <link rel="stylesheet" href="shared/tokens.css">
+  <script src="shared/status.js"></script>
+  <script src="shared/glossary.js"></script>
+  <script src="shared/notes.js"></script>
+  <script src="shared/fold.js"></script>
+  <script src="shared/personal.js"></script>
+  <script src="shared/mock.js"></script>
+  <script src="shared/scenario.js"></script>
+  <script src="shared/player.js"></script>
+  <script src="shared/views/phones.js"></script>
+  <script src="shared/views/web.js"></script>
+  <script>
+    // Moments of the day worth jumping to: [time, label, what is happening]
+    const MOMENTS = [
+      ['09:01:00', 'Tend offers', 'October has closed. Tend tells the auditor and offers three things it could do.'],
+      ['09:05:00', 'Audit started', 'The auditor tapped "Audit all of October". Tend has replied with its plan.'],
+      ['09:10:00', 'Holds a question', 'A handwritten note can\'t be read. Tend keeps the question for the provider until it has read all their notes, so they hear from it once.'],
+      ['09:14:00', 'Asks the client', 'Two notes record a service that isn\'t in Harold\'s plan. Tend asks Harold whether the visits happened.'],
+      ['09:22:00', 'Client approves', 'Harold asked for a plan review. Tend sent it on his say-so and told the auditor.'],
+      ['09:26:00', 'Needs the auditor', 'Tend read a date that can\'t be right and won\'t guess. It shows the auditor what it saw and asks what it says.'],
+      ['09:36:00', 'Asks the provider, once', 'Every note is read. Tend sends the provider one message with both its questions; they answer one at a time.'],
+      ['09:44:00', 'Provider done', 'Both questions are answered. Tend tells the provider the one thing they need to know.'],
+      ['09:51:00', 'New plan', 'The provider sent Tend a new support plan. Only that client was checked again, and two notes changed result.'],
+      ['09:55:00', 'Finished', 'The audit is done and the evidence pack is waiting for the auditor to sign.'],
+      ['09:58:00', 'Signed', 'The auditor has signed the pack.'],
+    ]
+    const opening = {}   // phones about to open during Play, by key
+    let followed = ''    // what the browser last followed on the auditor's phone
+
+    document.addEventListener('alpine:init', () => {
+      Alpine.data('screen', () => ACC.player({
+        num: (n) => n.toLocaleString('en-AU'),
+        moments: MOMENTS,
+        // The moment the clock is in: the latest one that has started.
+        moment() { return MOMENTS.reduce((best, m) => (ACC.sec(m[0]) <= this.t ? m : best), null) },
+
+        // Which phones have the app open (the rest show the home screen).
+        open: [],
+        isOpen(key) { return this.open.includes(key) },
+        openPhone(key) { if (!this.isOpen(key)) this.open = [...this.open, key] },
+        closePhone(key) { this.open = this.open.filter((k) => k !== key) },
+        // While the day is playing, each person opens the app a couple of seconds
+        // after their notification arrives (sooner at 2× and 4×): long enough to
+        // see it and its badge.
+        // Stepping by hand leaves the tapping to you.
+        autoOpen() {
+          for (const key of Object.keys(this.v.phones)) {
+            if (!this.playing || !this.v.phones[key].notif || this.isOpen(key) || opening[key]) continue
+            opening[key] = setTimeout(() => { delete opening[key]; if (this.playing) this.openPhone(key) }, 2500 / this.speed)
+          }
+        },
+
+        // An answer someone has started typing in place of tapping an offered one.
+        // Nothing typed is sent: the hour is scripted. null means not typing.
+        draft: { auditor: null, provider: null, client: null },
+        startDraft(key, starts, ev) {
+          this.draft[key] = starts
+          const chat = ev.target.closest('[data-chat]')
+          this.$nextTick(() => { const box = chat && chat.querySelector('[data-draft]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length) } })
+        },
+        cancelDraft(key) { this.draft[key] = null },
+
+        // The auditor's place inside the app: a stack of screens over the chat.
+        nav: [],
+        top() { return this.nav[this.nav.length - 1] || null },
+        go(screen) { this.nav = [...this.nav, screen] },
+        back() { this.nav = this.nav.slice(0, -1) },
+        phoneClient() { const s = this.top(); return s && s.client ? this.v.audit.clients[s.client] : null },
+        phoneNote() { const s = this.top(); const c = this.phoneClient(); return (s && s.note && c && c.notes.find((n) => n.id === s.note && n.st)) || null },
+        screenTitle() { const s = this.top(); return !s ? '' : s.name === 'audit' ? 'October audit' : s.name === 'client' ? ACC.nameOf(s.client) : `${ACC.nameOf(s.client)} · note` },
+
+        help: false,          // "How to read this" is folded away until asked for
+        allClients: false,    // the app's client list shows exceptions first
+
+        // The browser: closed until asked for; signed in as one of the three.
+        web: false,
+        showAll: false,       // its client list shows exceptions first, too
+        account: null,
+        tab: 'overview',      // the auditor's workspace: overview, clients or activity
+        expanded: {},
+        toggleClient(id) { this.expanded = { ...this.expanded, [id]: !this.expanded[id] } },
+        // Bring a client, or one of its notes, into view in the browser's workspace.
+        showClient(id, note) {
+          this.tab = 'clients'
+          if (!this.expanded[id]) this.expanded = { ...this.expanded, [id]: true }
+          if (!this.v.audit.attention.some((r) => r.id === id)) this.showAll = true
+          this.$nextTick(() => {
+            const pane = this.$root.querySelector('[data-browser]')
+            const el = pane && (pane.querySelector(`[data-web="${note}"]`) || pane.querySelector(`[data-web="${id}"]`))
+            if (el) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16
+          })
+        },
+        // "Look closer" in the browser's conversation: show it in the workspace beside it.
+        webLook(closer) {
+          if (closer.client) return this.showClient(closer.client, closer.note)
+          this.tab = 'overview'
+          this.$root.querySelector('[data-browser]').scrollTop = 0
+        },
+        // Signed in as the auditor, the browser follows what their phone has open.
+        // It moves once when that changes, then leaves the scrolling to you.
+        follow() {
+          const s = this.top()
+          const now = this.web && this.account === 'auditor' && s && s.client ? `${s.client}|${s.note || ''}` : ''
+          if (now === followed) return
+          followed = now
+          if (now) this.showClient(s.client, s.note)
+        },
+        // Keep a conversation at its newest message, but only move it when
+        // something new arrives or it is opened: scrolling back up stays put.
+        stick(el, what) {
+          if (el._stuck === what) return
+          el._stuck = what
+          this.$nextTick(() => { el.scrollTop = el.scrollHeight })
+        },
+
+        view(s) {
+          const audit = ACC.auditModel(s)
+          return { ...ACC.phonesView(s, audit), audit, provider: ACC.providerWeb(s), client: ACC.clientWeb(s) }
+        },
+      }))
+    })
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+</head>
+<body class="min-h-screen bg-slate-200 font-sans text-slate-900" x-data="screen" x-cloak>
+  <script>
+    ACC.mountControls(
+      `<button class="rounded-full px-3 py-1" :class="web ? 'bg-white text-slate-900' : 'bg-slate-800 hover:bg-slate-700'" @click="web = !web; if (web) setTimeout(() => document.getElementById('browser').scrollIntoView({ block: 'start' }), 60)" x-text="web ? 'Close browser view' : 'Open browser view'" data-hint="The optional browser, under the phones: the same account on a bigger screen. Sign in as the auditor, the provider or the client."></button>`,
+      { scenario: `
+        <div class="space-y-5 text-sm leading-relaxed">
+          <div>
+            <h2 class="text-lg font-semibold">An auditor has an agent check a month of care</h2>
+            <p class="mt-1 text-slate-600">An independent auditor asks Tend to check October's care notes for 40 clients against each client's support plan. Tend reads every note, lets plain rules decide each result, and comes to a person only when it can't settle something by itself. The hour ends with an evidence pack the auditor signs.</p>
+          </div>
+
+          <div>
+            <div class="${ACC.cls.label}">Who's who</div>
+            <ul class="mt-1 space-y-1.5 text-slate-700">
+              <li><span class="font-medium text-slate-900">Compliance auditor.</span> Independent of the provider. Starts the audit, settles what needs judgement, signs the pack.</li>
+              <li><span class="font-medium text-slate-900">Service provider.</span> Sunrise Home Care. Delivered the care for all four clients below and wrote the notes.</li>
+              <li><span class="font-medium text-slate-900">Client.</span> Harold Nguyen, one of the four. The support plan is his.</li>
+              <li><span class="font-medium text-slate-900">Tend.</span> The agent, on each of their phones. Each person sees only their own side.</li>
+            </ul>
+          </div>
+
+          <div>
+            <div class="${ACC.cls.label}">Four clients, four things that can go wrong</div>
+            <ul class="mt-1 divide-y divide-slate-200 text-slate-700">
+              <li class="py-2"><span class="font-medium text-slate-900">Margaret: a note that can't be read.</span> The service on a handwritten note is illegible. Tend asks Sunrise, who wrote it. Sunrise says "Domestic Assistance" and the note is approved.</li>
+              <li class="py-2"><span class="font-medium text-slate-900">Harold: care that isn't in the plan.</span> Two notes record garden maintenance his plan doesn't include. Tend asks Harold whether the visits happened. He says yes and asks for his plan to be reviewed; Tend sends the request for him. The two notes stay Not approved until the plan changes.</li>
+              <li class="py-2"><span class="font-medium text-slate-900">Frank: a fact Tend may have misread.</span> Tend read a date that can't be right and won't guess, so it asks the auditor, who says what the handwriting reads. Later Sunrise sends Frank's new plan, and two transport notes change to Approved.</li>
+              <li class="py-2"><span class="font-medium text-slate-900">Dorothy: care that's in the plan but has no notes.</span> Her plan includes fortnightly occupational therapy, with nothing recorded in October. Tend asks Sunrise, who confirms no visits happened. It goes in the pack as planned care not delivered.</li>
+            </ul>
+          </div>
+
+          <div>
+            <div class="${ACC.cls.label}">How Tend asks</div>
+            <ul class="mt-1 space-y-1.5 text-slate-700">
+              <li><span class="font-medium text-slate-900">Short questions with answers to tap,</span> never a form.</li>
+              <li><span class="font-medium text-slate-900">A provider hears from it once.</span> Tend holds Margaret's question until it has read every note, then sends Sunrise both questions in one message, answered one at a time.</li>
+              <li><span class="font-medium text-slate-900">The client and the auditor are asked straight away,</span> because each has only one thing to settle.</li>
+              <li><span class="font-medium text-slate-900">Anything sent outside needs a person's yes.</span> Harold's plan review goes only because he asked for it.</li>
+            </ul>
+          </div>
+
+          <div>
+            <div class="${ACC.cls.label}">The hour, moment by moment</div>
+            <ol class="mt-1 space-y-1">
+              <template x-for="m in moments" :key="m[0]">
+                <li><button class="flex w-full gap-3 rounded-lg px-2 py-1.500 text-left hover:bg-slate-100" :class="moment() && moment()[0] === m[0] ? 'bg-slate-100' : ''" @click="t = ACC.sec(m[0])">
+                  <span class="w-11 shrink-0 font-mono text-slate-400" x-text="m[0].slice(0, 5)"></span>
+                  <span><span class="font-medium text-slate-900" x-text="m[1]"></span><span class="block text-slate-600" x-text="m[2]"></span></span>
+                </button></li>
+              </template>
+            </ol>
+            <p class="mt-2 text-slate-500">Click a moment to jump to it. The hour is compressed: people answer within minutes here, where in life they would take longer.</p>
+          </div>
+        </div>`.replace('py-1.500', 'py-1.5') },
+    )
+  </script>
+
+  <main class="mx-auto max-w-6xl px-4 py-5" x-effect="autoOpen()">
+    <header class="mx-auto mb-5 max-w-5xl space-y-2">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1 class="text-lg font-semibold tracking-tight">Tend: an agent on your phone <span class="text-sm font-normal text-slate-500">· Aged Care Compliance mockups, v1</span></h1>
+        <button class="text-sm font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-900" @click="help = !help" x-text="help ? 'Hide how to read this' : 'How to read this'"></button>
+      </div>
+      <div class="space-y-1.5 rounded-lg border border-slate-300 bg-white p-4 text-sm text-slate-700" :class="help ? '' : 'hidden'">
+        <p>One scripted hour, Tuesday 3 November 2026, played at a steady clock. The agent is called Tend, and lives as an app on three people's phones: the auditor who checks the care, the provider who delivered it, and the client it was for. Each sees only their own side. The model reads. The rules decide. A person approves anything sent outside.</p>
+        <ul class="space-y-1">
+          <li><span class="mr-1.5 inline-block rounded-full bg-slate-900 px-2 py-0.5 text-xs font-medium text-slate-100">Dark</span>is the mockup's own controls: play, step or scrub through the day, open the browser.</li>
+          <li><span class="mr-1.5 inline-block rounded-lg bg-blue-600 px-2 py-0.5 text-xs font-medium text-white">Blue</span>is you: the choice the scripted day has you make next, and what you have already said.</li>
+          <li><span class="mr-1.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Amber</span>means a person is needed.</li>
+          <li><span class="acc-note-mark mr-1">◇</span>marks something invented or made up; hover it to see what. Turn the marks off with ◇ Notes.</li>
+          <li>A phone starts on its home screen. Tap its notification to open the chat. The auditor can look closer inside the app.</li>
+          <li>The browser is optional: open it from the dark bar and sign in as any of the three.</li>
+        </ul>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <template x-for="m in moments" :key="m[0]">
+          <button class="rounded-full border px-2.5 py-1 text-xs font-medium" :class="moment() && moment()[0] === m[0] ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'" @click="t = ACC.sec(m[0])"><span class="font-mono opacity-60" x-text="m[0].slice(0, 5)"></span> <span x-text="m[1]"></span></button>
+        </template>
+      </div>
+      <p class="text-sm text-slate-600" x-text="moment() ? moment()[2] : 'Just before it starts. Press Play in the dark bar, or pick a moment.'"></p>
+    </header>
+
+    <div class="flex snap-x gap-6 overflow-x-auto pb-4 lg:justify-center">
+      <script>document.currentScript.insertAdjacentHTML('afterend', ACC.phoneHtml('auditor') + ACC.phoneHtml('provider') + ACC.phoneHtml('client'))</script>
+    </div>
+
+    <script>document.currentScript.insertAdjacentHTML('afterend', ACC.browserHtml())</script>
+  </main>
+</body>
+</html>
