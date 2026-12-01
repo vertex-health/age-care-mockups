@@ -20,6 +20,11 @@
   <script src="shared/player.js"></script>
   <script src="shared/views/phones.js"></script>
   <script src="shared/views/web.js"></script>
+  <script src="shared/views/alayacare-audit.js"></script>
+  <script src="shared/views/alayacare.js"></script>
+  <script src="shared/views/email.js"></script>
+  <script src="shared/views/tend-respond.js"></script>
+  <script src="shared/views/email-client.js"></script>
   <script>
     // Moments of the day worth jumping to: [time, label, what is happening]
     const MOMENTS = [
@@ -40,6 +45,8 @@
 
     document.addEventListener('alpine:init', () => {
       Alpine.data('screen', () => ACC.player({
+        ...ACC.alayacareState(),
+        ...ACC.emailState(),
         num: (n) => n.toLocaleString('en-AU'),
         moments: MOMENTS,
         // The moment the clock is in: the latest one that has started.
@@ -126,7 +133,7 @@
 
         view(s) {
           const audit = ACC.auditModel(s)
-          return { ...ACC.phonesView(s, audit), audit, provider: ACC.providerWeb(s), client: ACC.clientWeb(s) }
+          return { ...ACC.phonesView(s, audit), audit, provider: ACC.providerWeb(s), client: ACC.clientWeb(s), alayacare: ACC.alayacareView(s, audit), email: ACC.emailView(s, audit.totals) }
         },
       }))
     })
@@ -136,7 +143,7 @@
 <body class="min-h-screen bg-slate-200 font-sans text-slate-900" x-data="screen" x-cloak>
   <script>
     ACC.mountControls(
-      `<button class="rounded-full px-3 py-1" :class="web ? 'bg-white text-slate-900' : 'bg-slate-800 hover:bg-slate-700'" @click="web = !web; if (web) setTimeout(() => document.getElementById('browser').scrollIntoView({ block: 'start' }), 60)" x-text="web ? 'Close browser view' : 'Open browser view'" data-hint="The optional browser, under the phones: the same account on a bigger screen. Sign in as the auditor, the provider or the client."></button>`,
+      `<button class="rounded-full px-3 py-1" :class="web ? 'bg-white text-slate-900' : 'bg-slate-800 hover:bg-slate-700'" @click="web = !web; if (web) setTimeout(() => document.getElementById('browser').scrollIntoView({ block: 'start' }), 60)" x-text="web ? 'Close browser view' : 'Open browser view'" data-hint="The optional browser, under the phones: the same account on a bigger screen. Sign in as the auditor, the provider or the client."></button>` + ACC.alayacareToggleHtml() + ACC.emailToggleHtml(),
       { scenario: `
         <div class="space-y-5 text-sm leading-relaxed">
           <div>
@@ -175,6 +182,12 @@
           </div>
 
           <div>
+            <div class="${ACC.cls.label}">Other ways in, optional</div>
+            <p class="mt-1 text-slate-700">${ACC.app} is designed as a phone app. For people who already work in AlayaCare, the same ${ACC.app} could sit as a tab on each client's record. <span class="font-medium text-slate-900">Open AlayaCare view</span> in the dark bar shows that tab for any of the four clients, as the auditor, the provider or Harold's family portal sees it. It reads the same hour, so nothing in the story changes.</p>
+            <p class="mt-2 text-slate-700">For people who won't install anything, ${ACC.app} could work by email instead. <span class="font-medium text-slate-900">Open email view</span> shows each person's inbox: formal notices from ${ACC.app}, with a Respond button that opens a ${ACC.app} page to answer on. It reads the same hour too.</p>
+          </div>
+
+          <div>
             <div class="${ACC.cls.label}">The hour, moment by moment</div>
             <ol class="mt-1 space-y-1">
               <template x-for="m in moments" :key="m[0]">
@@ -205,6 +218,8 @@
           <li><span class="acc-note-mark mr-1">◇</span>marks something invented or made up; hover it to see what. Turn the marks off with ◇ Notes.</li>
           <li>A phone starts on its home screen. Tap its notification to open the chat. The auditor can look closer inside the app.</li>
           <li>The browser is optional: open it from the dark bar and sign in as any of the three.</li>
+          <li>So is AlayaCare: open it from the dark bar to see Tend as a tab on a client's record there.</li>
+          <li>Email is optional too, for people who won't install anything: open it from the dark bar to see each person's inbox, in step with the phones.</li>
         </ul>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
@@ -219,7 +234,8 @@
       <script>document.currentScript.insertAdjacentHTML('afterend', ACC.phoneHtml('auditor') + ACC.phoneHtml('provider') + ACC.phoneHtml('client'))</script>
     </div>
 
-    <script>document.currentScript.insertAdjacentHTML('afterend', ACC.browserHtml())</script>
+    <script>document.currentScript.insertAdjacentHTML('afterend', ACC.browserHtml() + ACC.alayacareHtml())</script>
+    <script>document.currentScript.insertAdjacentHTML('afterend', ACC.emailHtml())</script>
   </main>
 </body>
 </html>
